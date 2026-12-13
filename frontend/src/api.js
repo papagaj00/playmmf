@@ -52,7 +52,16 @@ export const api = {
       setToken(null);
     }
   },
-  me: () => request("/auth/me"),
+  me: async () => {
+    try {
+      return await request("/auth/me");
+    } catch (error) {
+      if (error.message === "Přihlášení je vyžadováno." || error.message === "Přihlášení vypršelo.") {
+        setToken(null);
+      }
+      throw error;
+    }
+  },
   systemStatus: () => request("/system/status"),
   getInfoMessages: () => request("/info/messages"),
   getPushPublicKey: () => request("/push/public-key"),

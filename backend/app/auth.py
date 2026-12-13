@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app import models
 
 SESSION_COOKIE = "gbn_session"
-SESSION_DAYS = 14
+SESSION_DAYS = 365
 password_hash = PasswordHash.recommended()
 
 
@@ -55,6 +55,20 @@ def get_user_from_token(db: Session, raw_token: str | None) -> models.User:
     if session.user.is_banned:
         raise HTTPException(status_code=403, detail="Tento účet byl zablokován.")
     return session.user
+
+
+def renew_session(db: Session, raw_token: str | None) -> None:
+    if not raw_token:
+        return
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    session = (
+        db.query(models.Session)
+        .filter(models.Session.token_hash == token_hash, models.Session.revoked_at.is_(None))
+        .first()
+    )
+    if session is not None:
+        session.expires_at = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+        db.commit()
 
 
 def current_user(

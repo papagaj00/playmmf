@@ -149,6 +149,29 @@ def test_logout_revokes_session_and_personal_access_isolation():
     assert client.get("/auth/me").status_code == 401
 
 
+def test_auth_me_renews_persistent_session():
+    response = register("persistent-session-user").json()
+    headers = {"Authorization": f"Bearer {response['token']}"}
+
+    with TestSessionLocal() as db:
+        user = db.query(models.User).filter_by(username="persistent-session-user").one()
+        session = db.query(models.Session).filter_by(user_id=user.id).one()
+        session.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+        db.commit()
+
+    assert client.get("/auth/me", headers=headers).status_code == 200
+
+    with TestSessionLocal() as db:
+        user = db.query(models.User).filter_by(username="persistent-session-user").one()
+        session = db.query(models.Session).filter_by(user_id=user.id).one()
+        expires_at = session.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        assert expires_at > datetime.now(timezone.utc) + timedelta(days=350)
+
+    assert client.post("/auth/logout", headers=headers).status_code == 204
+
+
 def test_market_creation_requires_authenticated_admin():
     r = client.post(
         "/markets",

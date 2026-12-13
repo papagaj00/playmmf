@@ -1,6 +1,6 @@
 import os
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -121,36 +121,57 @@ def require_app_open_or_admin(
 # ---------- Users ----------
 
 @app.post("/auth/register", response_model=schemas.AuthResponse)
-def register(payload: schemas.RegisterRequest, response: Response, db: Session = Depends(get_db)):
+def register(payload: schemas.RegisterRequest, response: Response, request: Request, db: Session = Depends(get_db)):
     try:
         user, token = crud.register_user(db, payload.email, payload.username, payload.password)
     except crud.RegistrationError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=auth.SESSION_DAYS * 86400)
+    response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=auth.SESSION_DAYS * 86400)
     return {"user": user, "token": token}
 
 
 @app.post("/auth/login", response_model=schemas.AuthResponse)
-def login(payload: schemas.LoginRequest, response: Response, db: Session = Depends(get_db)):
+def login(payload: schemas.LoginRequest, response: Response, request: Request, db: Session = Depends(get_db)):
     try:
         user, token = crud.login_user(db, payload.email, payload.password)
     except crud.AuthenticationError as error:
         raise HTTPException(status_code=401, detail=str(error))
-    response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=auth.SESSION_DAYS * 86400)
+    response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=auth.SESSION_DAYS * 86400)
     return {"user": user, "token": token}
 
 
 @app.post("/auth/logout", status_code=204)
-def logout(response: Response, db: Session = Depends(get_db), authorization: str | None = Header(default=None), gbn_session: str | None = Cookie(default=None)):
+def logout(response: Response, request: Request, db: Session = Depends(get_db), authorization: str | None = Header(default=None), gbn_session: str | None = Cookie(default=None)):
     token = None
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1]
     crud.revoke_session(db, token or gbn_session)
-    response.delete_cookie(auth.SESSION_COOKIE)
+    response.delete_cookie(auth.SESSION_COOKIE, secure=request.url.scheme == "https", httponly=True, samesite="lax")
 
 
 @app.get("/auth/me", response_model=schemas.UserOut)
-def me(user: models.User = Depends(get_current_user)):
+def me(
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+    gbn_session: str | None = Cookie(default=None),
+    user: models.User = Depends(get_current_user),
+):
+    token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1]
+    raw_token = token or gbn_session
+    auth.renew_session(db, raw_token)
+    if raw_token:
+        response.set_cookie(
+            auth.SESSION_COOKIE,
+            raw_token,
+            httponly=True,
+            secure=request.url.scheme == "https",
+            samesite="lax",
+            max_age=auth.SESSION_DAYS * 86400,
+        )
     return user
 
 
