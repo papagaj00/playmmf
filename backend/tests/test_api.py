@@ -1140,9 +1140,9 @@ def test_startup_reclassifies_exact_score_grants_without_other_grants(monkeypatc
         ))
         connection.execute(text(
             "INSERT INTO transactions (id, user_id, outcome_id, type) VALUES "
-            "(1, 1, 10, 'grant'), "
-            "(2, 1, NULL, 'grant'), "
-            "(3, 1, 10, 'payout')"
+            "(1, 1, 10, 'GRANT'), "
+            "(2, 1, NULL, 'GRANT'), "
+            "(3, 1, 10, 'PAYOUT')"
         ))
 
     monkeypatch.setattr(database, "engine", migration_engine)
@@ -1152,7 +1152,7 @@ def test_startup_reclassifies_exact_score_grants_without_other_grants(monkeypatc
         types = connection.execute(text(
             "SELECT id, type FROM transactions ORDER BY id"
         )).all()
-    assert types == [(1, "payout"), (2, "grant"), (3, "payout")]
+    assert types == [(1, "PAYOUT"), (2, "GRANT"), (3, "PAYOUT")]
 
 
 def test_transaction_history_describes_resolved_wager():

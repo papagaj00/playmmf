@@ -50,18 +50,36 @@ def ensure_auth_columns() -> None:
 
 def ensure_score_guess_payout_types() -> None:
     """Reclassify exact-score rewards that were recorded as grants."""
-    _execute_migration(
-        "UPDATE transactions SET type = 'payout' "
-        "WHERE type = 'grant' AND outcome_id IS NOT NULL "
-        "AND EXISTS ("
-        "  SELECT 1 "
-        "  FROM score_guesses sg "
-        "  JOIN outcomes o ON o.market_id = sg.market_id "
-        "  WHERE sg.user_id = transactions.user_id "
-        "    AND sg.won = TRUE "
-        "    AND o.id = transactions.outcome_id"
-        ")"
-    )
+    dialect = engine.dialect.name
+    if dialect == "postgresql":
+        _execute_migration(
+            "UPDATE transactions SET type = CAST(:payout_type AS transactiontype) "
+            "WHERE type = CAST(:grant_type AS transactiontype) "
+            "AND outcome_id IS NOT NULL "
+            "AND EXISTS ("
+            "  SELECT 1 "
+            "  FROM score_guesses sg "
+            "  JOIN outcomes o ON o.market_id = sg.market_id "
+            "  WHERE sg.user_id = transactions.user_id "
+            "    AND sg.won = TRUE "
+            "    AND o.id = transactions.outcome_id"
+            ")",
+            {"grant_type": "GRANT", "payout_type": "PAYOUT"},
+        )
+    elif dialect == "sqlite":
+        _execute_migration(
+            "UPDATE transactions SET type = 'PAYOUT' "
+            "WHERE lower(CAST(type AS TEXT)) = 'grant' "
+            "AND outcome_id IS NOT NULL "
+            "AND EXISTS ("
+            "  SELECT 1 "
+            "  FROM score_guesses sg "
+            "  JOIN outcomes o ON o.market_id = sg.market_id "
+            "  WHERE sg.user_id = transactions.user_id "
+            "    AND sg.won = TRUE "
+            "    AND o.id = transactions.outcome_id"
+            ")"
+        )
 
 
 def ensure_push_subscriptions() -> None:
