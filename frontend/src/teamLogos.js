@@ -5,6 +5,7 @@ export const TEAM_LOGOS = {
   "FC Gooners 4A": "/team-logos/4A.jpeg",
   "FC Bumass 7A8": "/team-logos/7A8.jpeg",
   "FC Alpacas 2A": "/team-logos/2A.jpeg",
+  "AFS Alpacas 2A": "/team-logos/2A.jpeg",
   "FC Tortas 2B": "/team-logos/2B.jpeg",
   "6B8": "/team-logos/6B8.jpeg",
   "AC Bez Práce 6A8": "/team-logos/6A8.png",
@@ -17,7 +18,7 @@ export const TEAM_LOGOS = {
 
 export function teamInitials(name) {
   return name
-    .replace(/^FC |^AC /, "")
+    .replace(/^FC |^AC |^AFS /, "")
     .split(/\s+/)
     .map((part) => part[0])
     .join("")

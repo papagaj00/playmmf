@@ -5,7 +5,7 @@ import { TEAM_LOGOS, teamInitials } from "../teamLogos";
 import { getGroupResults } from "../tournamentResults";
 
 const GROUPS = {
-    "Skupina A": ["3A", "FC Gooners 4A", "6B8", "FC Bumass 7A8", "FC Alpacas 2A", "FC Fibula 5A8", "FC Tortas 2B"],
+    "Skupina A": ["3A", "FC Gooners 4A", "6B8", "FC Bumass 7A8", "AFS Alpacas 2A", "FC Fibula 5A8", "FC Tortas 2B"],
     "Skupina B": ["Gladiators 4B (A)", "Gladiators 4B (B)", "8A8", "FC Six Seven 5B8", "FC Bang Bros 1A", "FC Bohové 1B", "AC Bez Práce 6A8"],
 };
 
