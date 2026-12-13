@@ -2310,7 +2310,7 @@ select {
     gap: 10px;
 }
 
-.resolve-dialog__score > span {
+.resolve-dialog__score>span {
     color: var(--text);
     font-family: var(--font-mono);
     font-size: 28px;
