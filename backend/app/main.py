@@ -5,7 +5,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app import auth, crud, models, schemas
-from app.database import Base, ensure_auth_columns, ensure_pool_columns, ensure_push_subscriptions, engine, get_db
+from app.database import (
+    Base,
+    ensure_auth_columns,
+    ensure_pool_columns,
+    ensure_push_subscriptions,
+    ensure_score_guess_payout_types,
+    engine,
+    get_db,
+)
 
 CORS_ORIGINS = [
     origin.strip()
@@ -16,6 +24,7 @@ CORS_ORIGINS = [
 Base.metadata.create_all(bind=engine)
 ensure_auth_columns()
 ensure_pool_columns()
+ensure_score_guess_payout_types()
 ensure_push_subscriptions()
 
 app = FastAPI(title="playmmf")

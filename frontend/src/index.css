@@ -2303,8 +2303,22 @@ select {
     font-size: 13px;
 }
 
+.resolve-dialog__score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.resolve-dialog__score > span {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 28px;
+}
+
 .resolve-dialog__input {
     width: 100%;
+    min-width: 0;
     min-height: 58px;
     color: var(--text);
     background: var(--surface-raised);

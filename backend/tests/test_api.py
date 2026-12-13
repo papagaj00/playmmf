@@ -1114,6 +1114,47 @@ def test_startup_adds_shadow_flag_without_changing_admin_flags(monkeypatch):
     assert bool(users[1]["is_shadow"]) is False
 
 
+def test_startup_reclassifies_exact_score_grants_without_other_grants(monkeypatch):
+    migration_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    with migration_engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE outcomes (id INTEGER PRIMARY KEY, market_id INTEGER)"
+        ))
+        connection.execute(text(
+            "CREATE TABLE score_guesses ("
+            "id INTEGER PRIMARY KEY, user_id INTEGER, market_id INTEGER, won BOOLEAN)"
+        ))
+        connection.execute(text(
+            "CREATE TABLE transactions ("
+            "id INTEGER PRIMARY KEY, user_id INTEGER, outcome_id INTEGER, "
+            "type VARCHAR(20))"
+        ))
+        connection.execute(text("INSERT INTO outcomes (id, market_id) VALUES (10, 100)"))
+        connection.execute(text(
+            "INSERT INTO score_guesses (id, user_id, market_id, won) "
+            "VALUES (1, 1, 100, TRUE)"
+        ))
+        connection.execute(text(
+            "INSERT INTO transactions (id, user_id, outcome_id, type) VALUES "
+            "(1, 1, 10, 'grant'), "
+            "(2, 1, NULL, 'grant'), "
+            "(3, 1, 10, 'payout')"
+        ))
+
+    monkeypatch.setattr(database, "engine", migration_engine)
+    database.ensure_score_guess_payout_types()
+
+    with migration_engine.connect() as connection:
+        types = connection.execute(text(
+            "SELECT id, type FROM transactions ORDER BY id"
+        )).all()
+    assert types == [(1, "payout"), (2, "grant"), (3, "payout")]
+
+
 def test_transaction_history_describes_resolved_wager():
     register("history-user")
     market = client.post(
@@ -1398,7 +1439,7 @@ def test_score_guess_can_be_updated_and_only_exact_score_wins_reward():
         "/users/score-exact-player/transactions", headers=exact_headers
     ).json()
     assert any(
-        transaction["amount"] == -1500
+        transaction["type"] == "payout" and transaction["amount"] == -1500
         for transaction in exact_transactions
     )
 

@@ -31,7 +31,8 @@ export default function MarketCard({ market, username, balance, positions, guess
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [resolveOpen, setResolveOpen] = useState(false);
-  const [matchResult, setMatchResult] = useState("");
+  const [firstScore, setFirstScore] = useState("");
+  const [secondScore, setSecondScore] = useState("");
 
   const orderedOutcomes = [...market.outcomes].sort((left, right) => left.id - right.id);
   const leadingOutcomeIndex = orderedOutcomes.reduce(
@@ -128,11 +129,13 @@ export default function MarketCard({ market, username, balance, positions, guess
   }
 
   async function handleResolve() {
-    const result = matchResult.trim();
-    if (!/^\d+\s*:\s*\d+$/.test(result)) {
-      setMessage({ type: "error", text: "Zadej výsledek ve formátu 5:2." });
+    const first = String(firstScore).trim();
+    const second = String(secondScore).trim();
+    if (!/^\d+$/.test(first) || !/^\d+$/.test(second)) {
+      setMessage({ type: "error", text: "Zadej obě skóre jako celá nezáporná čísla." });
       return;
     }
+    const result = `${Number(first)}:${Number(second)}`;
     if (!confirm("Vyhodnotit zápas podle tohoto výsledku? Tuto akci nelze vrátit.")) return;
     setAdminBusy(true);
     try {
@@ -283,14 +286,32 @@ export default function MarketCard({ market, username, balance, positions, guess
               <button className="icon-button" type="button" onClick={() => setResolveOpen(false)} aria-label="Zavřít vyhodnocení">×</button>
             </div>
             <p className="resolve-dialog__hint">Pořadí: {orderedOutcomes.map((outcome) => outcome.name).join(" : ")}</p>
-            <input
-              className="resolve-dialog__input"
-              inputMode="numeric"
-              placeholder="5:2"
-              value={matchResult}
-              onChange={(event) => setMatchResult(event.target.value)}
-              autoFocus
-            />
+            <div className="resolve-dialog__score">
+              <input
+                className="resolve-dialog__input"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                placeholder="5"
+                value={firstScore}
+                onChange={(event) => setFirstScore(event.target.value)}
+                aria-label={`Skóre: ${orderedOutcomes[0]?.name || "první tým"}`}
+                autoFocus
+              />
+              <span aria-hidden="true">:</span>
+              <input
+                className="resolve-dialog__input"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                placeholder="2"
+                value={secondScore}
+                onChange={(event) => setSecondScore(event.target.value)}
+                aria-label={`Skóre: ${orderedOutcomes[1]?.name || "druhý tým"}`}
+              />
+            </div>
             <button className="btn-primary resolve-dialog__submit" type="button" disabled={adminBusy} onClick={handleResolve}>
               {adminBusy ? "Vyhodnocování…" : "Potvrdit výsledek"}
             </button>

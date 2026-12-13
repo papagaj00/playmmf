@@ -796,7 +796,7 @@ def _settle_score_guesses(db: Session, market: models.Market, scores: list[int])
             models.Transaction(
                 user_id=user.id,
                 outcome_id=reward_outcome_id,
-                type=models.TransactionType.GRANT,
+                type=models.TransactionType.PAYOUT,
                 shares=0,
                 amount=-reward,
                 balance_after=user.balance,

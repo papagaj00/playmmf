@@ -48,6 +48,22 @@ def ensure_auth_columns() -> None:
     _execute_migration("UPDATE users SET balance = ROUND(balance)")
 
 
+def ensure_score_guess_payout_types() -> None:
+    """Reclassify exact-score rewards that were recorded as grants."""
+    _execute_migration(
+        "UPDATE transactions SET type = 'payout' "
+        "WHERE type = 'grant' AND outcome_id IS NOT NULL "
+        "AND EXISTS ("
+        "  SELECT 1 "
+        "  FROM score_guesses sg "
+        "  JOIN outcomes o ON o.market_id = sg.market_id "
+        "  WHERE sg.user_id = transactions.user_id "
+        "    AND sg.won = TRUE "
+        "    AND o.id = transactions.outcome_id"
+        ")"
+    )
+
+
 def ensure_push_subscriptions() -> None:
     """Collapse legacy duplicate subscriptions before enforcing one per user."""
     if "push_subscriptions" not in inspect(engine).get_table_names():
