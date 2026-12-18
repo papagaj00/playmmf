@@ -1,5 +1,5 @@
 export const TEAM_LOGOS = {
-  "3A": "/team-logos/3A.png",
+  "3A": "/team-logos/3A.svg",
   "Gladiators 4B (A)": "/team-logos/4B.jpg",
   "Gladiators 4B (B)": "/team-logos/4B.jpg",
   "FC Gooners 4A": "/team-logos/4A.jpeg",
@@ -14,7 +14,7 @@ export const TEAM_LOGOS = {
   "FC Bang Bros 1A": "/team-logos/1A.jpeg",
   "FC Fibula 5A8": "/team-logos/5A8.jpeg",
   "FC Six Seven 5B8": "/team-logos/5B8.jpeg",
-  "8A8": "/team-logos/8A8.png",
+  "8A8": "/team-logos/8A8.svg",
 };
 
 export function teamInitials(name) {

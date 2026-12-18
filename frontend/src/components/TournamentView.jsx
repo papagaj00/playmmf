@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Trophy } from "lucide-react";
 import LoadingState from "./LoadingState";
 import { api } from "../api";
 import { TEAM_LOGOS, teamInitials } from "../teamLogos";
@@ -9,24 +10,57 @@ const GROUPS = {
     "Skupina B": ["Gladiators 4B (A)", "Gladiators 4B (B)", "8A8", "FC Six Seven 5B8", "FC Bang Bros 1A", "FC Bohové 1B", "AC Bez Práce 6A8"],
 };
 
-const PLAYOFF_STAGES = [
-    ["quarterfinal", "Čtvrtfinále"],
-    ["semifinal", "Semifinále"],
-    ["third_place", "O 3. místo"],
-    ["final", "Finále"],
+const QUARTER_RADIUS = 112;
+const SEMIFINAL_RADIUS = 72;
+const FINAL_RADIUS = 22;
+
+const QUARTERFINAL_LAYOUT = [
+    { angle: 225, entrantAngles: [202.5, 247.5] },
+    { angle: 135, entrantAngles: [112.5, 157.5] },
+    { angle: 315, entrantAngles: [292.5, 337.5] },
+    { angle: 45, entrantAngles: [22.5, 67.5] },
 ];
 
-function parseScore(result) {
-    if (!/^\s*\d+\s*:\s*\d+\s*$/.test(result || "")) return null;
-    return result.split(":").map((score) => Number(score.trim()));
+const SEMIFINAL_LAYOUT = [
+    { angle: 180, arcStart: 225, arcEnd: 135, sweep: 0 },
+    { angle: 0, arcStart: 315, arcEnd: 405, sweep: 1 },
+];
+
+function getWinner(market) {
+    return market?.outcomes?.find((outcome) => outcome.id === market.resolved_outcome_id) || null;
+}
+
+function getPolarPoint(radius, angle) {
+    const radians = (angle * Math.PI) / 180;
+    return {
+        x: 180 + radius * Math.cos(radians),
+        y: 180 + radius * Math.sin(radians),
+    };
+}
+
+function getEntrantPoint(angle) {
+    return getPolarPoint(146, angle);
+}
+
+function getArcPath(radius, startAngle, endAngle, sweep) {
+    const start = getPolarPoint(radius, startAngle);
+    const end = getPolarPoint(radius, endAngle);
+    const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
+    return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
 }
 
 function TeamMark({ name }) {
     const logo = TEAM_LOGOS[name];
+    const [imageFailed, setImageFailed] = useState(false);
     const variant = name.endsWith("(A)") ? "A" : name.endsWith("(B)") ? "B" : null;
-    return logo
-        ? <span className="tournament-team-mark" title={name}><img className="tournament-team-logo" src={logo} alt={name} />{variant && <b className="tournament-team-variant">{variant}</b>}</span>
-        : <span className="tournament-team-mark" title={name}><span className="tournament-team-logo tournament-team-logo--fallback">{teamInitials(name)}</span>{variant && <b className="tournament-team-variant">{variant}</b>}</span>;
+    return (
+        <span className="tournament-team-mark" title={name}>
+            {logo && !imageFailed
+                ? <img className="tournament-team-logo" src={logo} alt={name} onError={() => setImageFailed(true)} />
+                : <span className="tournament-team-logo tournament-team-logo--fallback">{teamInitials(name)}</span>}
+            {variant && <b className="tournament-team-variant">{variant}</b>}
+        </span>
+    );
 }
 
 function ResultsMatrix({ groupName, teams, results }) {
@@ -70,24 +104,162 @@ function GroupTable({ name, groupData, open, onToggle }) {
     );
 }
 
-function PlayoffMatch({ market }) {
-    const score = parseScore(market.result);
+function PlayoffNode({ outcome, position, size, label }) {
     return (
-        <article className={`playoff-match playoff-match--${market.status}`}>
-            <div className="playoff-match__meta">{market.status === "resolved" ? "Výsledek" : "Čeká na výsledek"}</div>
-            {market.outcomes.slice(0, 2).map((outcome, index) => (
-                <div className="playoff-team" key={outcome.id}>
-                    <TeamMark name={outcome.name} />
-                    <span>{outcome.name}</span>
-                    {score && <strong>{score[index]}</strong>}
-                </div>
-            ))}
-        </article>
+        <span
+            className={`playoff-circuit__node playoff-circuit__node--${size} ${outcome ? "playoff-circuit__node--has-team" : ""} ${outcome && size !== "entrant" ? "playoff-circuit__node--resolved" : ""}`}
+            style={{ left: `${(position.x / 360) * 100}%`, top: `${(position.y / 360) * 100}%` }}
+            title={outcome?.name || label}
+            aria-label={outcome ? `${label}: ${outcome.name}` : `${label}, zatím bez týmu`}
+        >
+            {outcome ? <TeamMark name={outcome.name} /> : <span className="playoff-circuit__node-dot" aria-hidden="true" />}
+        </span>
+    );
+}
+
+function PlayoffFinal({ market }) {
+    const winner = getWinner(market);
+    const label = winner ? `Finále, vítěz ${winner.name}` : "Finále";
+
+    return (
+        <span
+            className={`playoff-circuit__final ${winner ? "playoff-circuit__final--resolved" : ""}`}
+            title={label}
+            aria-label={label}
+        >
+            <Trophy size={23} strokeWidth={1.6} aria-hidden="true" />
+        </span>
+    );
+}
+
+function BracketLines({ quarterfinals, semifinals }) {
+    const entrantLines = QUARTERFINAL_LAYOUT.flatMap((position, matchIndex) =>
+        position.entrantAngles.map((angle, entrantIndex) => {
+            const point = getEntrantPoint(angle);
+            const arcPoint = getPolarPoint(QUARTER_RADIUS, angle);
+            const team = quarterfinals[matchIndex]?.outcomes?.[entrantIndex];
+            const isWinner = team?.id === quarterfinals[matchIndex]?.resolved_outcome_id;
+            return (
+                <line
+                    className={`playoff-line ${isWinner ? "playoff-line--resolved" : ""}`}
+                    x1={point.x}
+                    y1={point.y}
+                    x2={arcPoint.x}
+                    y2={arcPoint.y}
+                    key={`entrant-${matchIndex}-${entrantIndex}`}
+                />
+            );
+        }),
+    );
+    const quarterfinalArcs = QUARTERFINAL_LAYOUT.map((position, index) => (
+        <path
+            className={`playoff-line ${getWinner(quarterfinals[index]) ? "playoff-line--resolved" : ""}`}
+            d={getArcPath(QUARTER_RADIUS, position.entrantAngles[0], position.entrantAngles[1], 1)}
+            key={`quarterfinal-arc-${index}`}
+        />
+    ));
+    const quarterfinalLinks = QUARTERFINAL_LAYOUT.map((position, index) => {
+        const from = getPolarPoint(QUARTER_RADIUS, position.angle);
+        const to = getPolarPoint(SEMIFINAL_RADIUS, position.angle);
+        return (
+            <line
+                className={`playoff-line ${getWinner(quarterfinals[index]) ? "playoff-line--resolved" : ""}`}
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                key={`quarterfinal-link-${index}`}
+            />
+        );
+    });
+    const semifinalArcs = SEMIFINAL_LAYOUT.map((position, index) => (
+        <path
+            className={`playoff-line ${getWinner(semifinals[index]) ? "playoff-line--resolved" : ""}`}
+            d={getArcPath(SEMIFINAL_RADIUS, position.arcStart, position.arcEnd, position.sweep)}
+            key={`semifinal-arc-${index}`}
+        />
+    ));
+    const finalistLinks = SEMIFINAL_LAYOUT.map((position, index) => {
+        const from = getPolarPoint(SEMIFINAL_RADIUS, position.angle);
+        const to = getPolarPoint(FINAL_RADIUS, position.angle);
+        return (
+            <line
+                className={`playoff-line ${getWinner(semifinals[index]) ? "playoff-line--resolved" : ""}`}
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                key={`final-link-${index}`}
+            />
+        );
+    });
+
+    return (
+        <svg className="playoff-circuit__lines" viewBox="0 0 360 360" aria-hidden="true">
+            <circle className="playoff-circuit__orbit" cx="180" cy="180" r="156" />
+            {entrantLines}
+            {quarterfinalArcs}
+            {quarterfinalLinks}
+            {semifinalArcs}
+            {finalistLinks}
+        </svg>
+    );
+}
+
+function PlayoffCircuit({ markets }) {
+    const playoffMarkets = markets.filter((market) => market.stage !== "group");
+    const byId = (first, second) => String(first.id).localeCompare(String(second.id), undefined, { numeric: true });
+    const quarterfinals = playoffMarkets.filter((market) => market.stage === "quarterfinal").sort(byId).slice(0, 4);
+    const semifinals = playoffMarkets.filter((market) => market.stage === "semifinal").sort(byId).slice(0, 2);
+    const final = playoffMarkets.filter((market) => market.stage === "final").sort(byId)[0];
+    const entrants = QUARTERFINAL_LAYOUT.flatMap((position, matchIndex) =>
+        position.entrantAngles.map((angle, entrantIndex) => ({
+            ...getEntrantPoint(angle),
+            team: quarterfinals[matchIndex]?.outcomes?.[entrantIndex],
+            key: `${matchIndex}-${entrantIndex}`,
+            matchIndex,
+            entrantIndex,
+        })),
+    );
+
+    return (
+        <div className="playoff-circuit-wrap">
+            <div className="playoff-circuit">
+                <BracketLines quarterfinals={quarterfinals} semifinals={semifinals} />
+                {entrants.map(({ x, y, team, key, matchIndex, entrantIndex }) => (
+                    <PlayoffNode
+                        key={key}
+                        outcome={team}
+                        size="entrant"
+                        label={`Čtvrtfinále ${matchIndex + 1}, tým ${entrantIndex + 1}`}
+                        position={{ x, y }}
+                    />
+                ))}
+                {QUARTERFINAL_LAYOUT.map((position, index) => (
+                    <PlayoffNode
+                        key={quarterfinals[index]?.id || `quarterfinal-${index}`}
+                        outcome={getWinner(quarterfinals[index])}
+                        size="round"
+                        label={`Čtvrtfinále ${index + 1}`}
+                        position={getPolarPoint(QUARTER_RADIUS, position.angle)}
+                    />
+                ))}
+                {SEMIFINAL_LAYOUT.map((position, index) => (
+                    <PlayoffNode
+                        key={semifinals[index]?.id || `semifinal-${index}`}
+                        outcome={getWinner(semifinals[index])}
+                        size="semifinal"
+                        label={`Semifinále ${index + 1}`}
+                        position={getPolarPoint(SEMIFINAL_RADIUS, position.angle)}
+                    />
+                ))}
+                <PlayoffFinal market={final} />
+            </div>
+        </div>
     );
 }
 
 function PlayoffBracket({ markets, open, onToggle }) {
-    const playoffMarkets = markets.filter((market) => market.stage !== "group");
     return (
         <section className="tournament-section tournament-section--playoffs">
             <button className="tournament-section__toggle" type="button" onClick={onToggle} aria-expanded={open}>
@@ -96,17 +268,7 @@ function PlayoffBracket({ markets, open, onToggle }) {
             </button>
             {open && (
                 <div className="playoff-bracket">
-                    {PLAYOFF_STAGES.map(([stage, label]) => {
-                        const stageMarkets = playoffMarkets.filter((market) => market.stage === stage);
-                        return (
-                            <div className={`playoff-round playoff-round--${stage}`} key={stage}>
-                                <h3>{label}</h3>
-                                {stageMarkets.length > 0
-                                    ? stageMarkets.map((market) => <PlayoffMatch key={market.id} market={market} />)
-                                    : <div className="playoff-empty">Zatím bez zápasu</div>}
-                            </div>
-                        );
-                    })}
+                    <PlayoffCircuit markets={markets} />
                 </div>
             )}
         </section>
@@ -258,13 +420,22 @@ function RosterDirectory({ rosters, open, onToggle, selectedTeamId, onSelect, is
     );
 }
 
-export default function TournamentView({ markets, rosters, loading, isAdmin, onRosterChange }) {
+export default function TournamentView({ markets, rosters, loading, isAdmin, onRosterChange, previewMode = false }) {
     const [openGroups, setOpenGroups] = useState({ "Skupina A": false, "Skupina B": false });
-    const [playoffsOpen, setPlayoffsOpen] = useState(false);
+    const [playoffsOpen, setPlayoffsOpen] = useState(previewMode);
     const [rosterDirectoryOpen, setRosterDirectoryOpen] = useState(false);
     const [selectedTeamId, setSelectedTeamId] = useState(null);
 
     if (loading) return <LoadingState label="Načítám turnaj…" />;
+
+    if (previewMode) {
+        return (
+            <div className="tournament-view">
+                <h2 className="section-title tournament-title">Play-off preview</h2>
+                <PlayoffBracket markets={markets} open={playoffsOpen} onToggle={() => setPlayoffsOpen((open) => !open)} />
+            </div>
+        );
+    }
 
     return (
         <div className="tournament-view">
